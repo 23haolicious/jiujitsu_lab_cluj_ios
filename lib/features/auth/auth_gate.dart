@@ -17,6 +17,12 @@ class Gate extends StatefulWidget {
 class _GateState extends State<Gate> {
   String? role, id, error;
   bool busy = true;
+  bool emailLoginVisible = false;
+  bool signingIn = false;
+  bool obscurePassword = true;
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final emailFormKey = GlobalKey<FormState>();
   int generation = 0;
   StreamSubscription<AuthState>? subscription;
   @override
@@ -37,6 +43,8 @@ class _GateState extends State<Gate> {
   @override
   void dispose() {
     subscription?.cancel();
+    emailController.dispose();
+    passwordController.dispose();
     super.dispose();
   }
 
@@ -51,6 +59,7 @@ class _GateState extends State<Gate> {
       busy = user != null;
     });
     if (user == null) return;
+    passwordController.clear();
     try {
       final p = mapOf(await store.call('my_profile'));
       if (!['member', 'coach', 'owner'].contains(p['role']) ||
@@ -79,6 +88,37 @@ class _GateState extends State<Gate> {
       await store.db.auth.signInWithOAuth(provider, redirectTo: redirect);
     } catch (_) {
       if (mounted) message(context, 'Autentificarea nu a reușit.');
+    }
+  }
+
+  Future<void> loginWithEmail() async {
+    if (signingIn || !(emailFormKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      signingIn = true;
+      error = null;
+    });
+    try {
+      await store.db.auth.signInWithPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text,
+      );
+      if (mounted) {
+        emailController.clear();
+        passwordController.clear();
+        setState(() {
+          emailLoginVisible = false;
+          obscurePassword = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        message(context, 'Autentificarea nu a reușit. Verifică datele și încearcă din nou.');
+      }
+    } finally {
+      if (mounted) setState(() => signingIn = false);
     }
   }
 
@@ -125,12 +165,65 @@ class _GateState extends State<Gate> {
                       ] else ...[
                         if (error != null) Text(error!),
                         FilledButton(
-                            onPressed: () => login(OAuthProvider.google),
+                            onPressed: signingIn ? null : () => login(OAuthProvider.google),
                             child: const Text('Continuă cu Google')),
                         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
                           OutlinedButton(
-                              onPressed: () => login(OAuthProvider.apple),
-                              child: const Text('Continuă cu Apple'))
+                              onPressed: signingIn ? null : () => login(OAuthProvider.apple),
+                              child: const Text('Continuă cu Apple')),
+                        TextButton(
+                          onPressed: signingIn ? null : () => setState(() {
+                            emailLoginVisible = !emailLoginVisible;
+                            if (!emailLoginVisible) passwordController.clear();
+                          }),
+                          child: Text(emailLoginVisible ? 'Ascunde autentificarea cu email' : 'Continuă cu email'),
+                        ),
+                        if (emailLoginVisible)
+                          Form(
+                            key: emailFormKey,
+                            child: AutofillGroup(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  TextFormField(
+                                    controller: emailController,
+                                    enabled: !signingIn,
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.next,
+                                    autofillHints: const [AutofillHints.email],
+                                    autocorrect: false,
+                                    decoration: const InputDecoration(labelText: 'Email'),
+                                    validator: (value) => (value == null || !value.trim().contains('@')) ? 'Introdu o adresă de email validă.' : null,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TextFormField(
+                                    controller: passwordController,
+                                    enabled: !signingIn,
+                                    obscureText: obscurePassword,
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    autofillHints: const [AutofillHints.password],
+                                    textInputAction: TextInputAction.done,
+                                    onFieldSubmitted: (_) => loginWithEmail(),
+                                    decoration: InputDecoration(
+                                      labelText: 'Parolă',
+                                      suffixIcon: IconButton(
+                                        tooltip: obscurePassword ? 'Arată parola' : 'Ascunde parola',
+                                        onPressed: () => setState(() => obscurePassword = !obscurePassword),
+                                        icon: Icon(obscurePassword ? Icons.visibility : Icons.visibility_off),
+                                      ),
+                                    ),
+                                    validator: (value) => (value == null || value.isEmpty) ? 'Introdu parola.' : null,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  FilledButton(
+                                    onPressed: signingIn ? null : loginWithEmail,
+                                    child: Text(signingIn ? 'Se autentifică...' : 'Autentificare'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                       ]
                     ]))));
   }
