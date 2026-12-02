@@ -19,6 +19,10 @@ class _GateState extends State<Gate> {
   bool busy = true;
   bool emailLoginVisible = false;
   bool signingIn = false;
+  bool registering = false;
+  bool recovering = false;
+  final nameController = TextEditingController();
+  final confirmationController = TextEditingController();
   bool obscurePassword = true;
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
@@ -28,7 +32,21 @@ class _GateState extends State<Gate> {
   @override
   void initState() {
     super.initState();
-    subscription = store.db.auth.onAuthStateChange.listen((_) => load(),
+    subscription = store.db.auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.passwordRecovery && mounted) {
+        generation++;
+        setState(() {
+          recovering = true;
+          busy = false;
+          role = null;
+          id = null;
+          passwordController.clear();
+          confirmationController.clear();
+        });
+      } else if (!recovering) {
+        load();
+      }
+    },
         onError: (Object e) {
       if (mounted) {
         setState(() {
@@ -45,10 +63,13 @@ class _GateState extends State<Gate> {
     subscription?.cancel();
     emailController.dispose();
     passwordController.dispose();
+    nameController.dispose();
+    confirmationController.dispose();
     super.dispose();
   }
 
   Future<void> load() async {
+    if (recovering) return;
     final g = ++generation;
     final user = store.db.auth.currentUser;
     if (!mounted) return;
@@ -101,15 +122,30 @@ class _GateState extends State<Gate> {
       error = null;
     });
     try {
-      await store.db.auth.signInWithPassword(
-        email: emailController.text.trim(),
-        password: passwordController.text,
-      );
+      if (registering) {
+        final response = await store.db.auth.signUp(
+          email: emailController.text.trim(),
+          password: passwordController.text,
+          data: {'full_name': nameController.text.trim()},
+          emailRedirectTo: redirect,
+        );
+        if (mounted && response.session == null) {
+          message(context, 'Verifică emailul pentru confirmarea contului.');
+        }
+      } else {
+        await store.db.auth.signInWithPassword(
+          email: emailController.text.trim(),
+          password: passwordController.text,
+        );
+      }
       if (mounted) {
         emailController.clear();
         passwordController.clear();
         setState(() {
           emailLoginVisible = false;
+          registering = false;
+          nameController.clear();
+          confirmationController.clear();
           obscurePassword = true;
         });
       }
@@ -122,6 +158,60 @@ class _GateState extends State<Gate> {
     }
   }
 
+  Future<void> requestReset() async {
+    final email = emailController.text.trim();
+    if (signingIn) return;
+    if (!email.contains('@')) {
+      message(context, 'Introdu adresa de email pentru recuperarea parolei.');
+      return;
+    }
+    setState(() => signingIn = true);
+    try {
+      await store.db.auth.resetPasswordForEmail(email, redirectTo: redirect);
+      if (mounted) {
+        message(context, 'Dacă există un cont, verifică emailul pentru resetarea parolei.');
+      }
+    } catch (_) {
+      if (mounted) message(context, 'Solicitarea nu a putut fi trimisă. Încearcă din nou.');
+    } finally {
+      if (mounted) setState(() => signingIn = false);
+    }
+  }
+
+  Future<void> saveNewPassword() async {
+    if (signingIn || !(emailFormKey.currentState?.validate() ?? false)) return;
+    setState(() => signingIn = true);
+    try {
+      await store.db.auth.updateUser(UserAttributes(password: passwordController.text));
+      if (!mounted) return;
+      passwordController.clear();
+      confirmationController.clear();
+      await store.db.auth.signOut();
+      if (!mounted) return;
+      setState(() {
+        recovering = false;
+        registering = false;
+        emailLoginVisible = true;
+      });
+      message(context, 'Parola a fost schimbată. Autentifică-te din nou.');
+      await load();
+    } catch (_) {
+      if (mounted) message(context, 'Parola nu a putut fi schimbată. Încearcă din nou.');
+    } finally {
+      if (mounted) setState(() => signingIn = false);
+    }
+  }
+
+  Widget passwordConfirmation() => TextFormField(
+    controller: confirmationController,
+    enabled: !signingIn,
+    obscureText: recovering || obscurePassword,
+    autocorrect: false,
+    enableSuggestions: false,
+    decoration: const InputDecoration(labelText: 'Confirmă parola'),
+    validator: (value) => value != passwordController.text ? 'Parolele nu coincid.' : null,
+  );
+
   Future<void> logout() async {
     try {
       await store.db.auth.signOut();
@@ -133,6 +223,40 @@ class _GateState extends State<Gate> {
 
   @override
   Widget build(BuildContext c) {
+    if (recovering) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Resetare parolă')),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: emailFormKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: passwordController,
+                    enabled: !signingIn,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(labelText: 'Parolă nouă'),
+                    validator: (value) => (value == null || value.length < 8) ? 'Minimum 8 caractere.' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  passwordConfirmation(),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: signingIn ? null : saveNewPassword,
+                    child: const Text('Salvează parola'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (role != null && id != null) {
       return Shell(role: role!, id: id!, logout: logout);
     }
@@ -174,7 +298,11 @@ class _GateState extends State<Gate> {
                         TextButton(
                           onPressed: signingIn ? null : () => setState(() {
                             emailLoginVisible = !emailLoginVisible;
-                            if (!emailLoginVisible) passwordController.clear();
+                            if (!emailLoginVisible) {
+                              passwordController.clear();
+                              confirmationController.clear();
+                              registering = false;
+                            }
                           }),
                           child: Text(emailLoginVisible ? 'Ascunde autentificarea cu email' : 'Continuă cu email'),
                         ),
@@ -185,6 +313,16 @@ class _GateState extends State<Gate> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  if (registering) ...[
+                                    TextFormField(
+                                      controller: nameController,
+                                      enabled: !signingIn,
+                                      textCapitalization: TextCapitalization.words,
+                                      decoration: const InputDecoration(labelText: 'Nume și prenume'),
+                                      validator: (value) => (value == null || value.trim().isEmpty) ? 'Introdu numele.' : null,
+                                    ),
+                                    const SizedBox(height: 12),
+                                  ],
                                   TextFormField(
                                     controller: emailController,
                                     enabled: !signingIn,
@@ -213,13 +351,38 @@ class _GateState extends State<Gate> {
                                         icon: Icon(obscurePassword ? Icons.visibility : Icons.visibility_off),
                                       ),
                                     ),
-                                    validator: (value) => (value == null || value.isEmpty) ? 'Introdu parola.' : null,
+                                    validator: (value) {
+                                      if (value == null || value.isEmpty) {
+                                        return 'Introdu parola.';
+                                      }
+                                      if (registering && value.length < 8) {
+                                        return 'Minimum 8 caractere.';
+                                      }
+                                      return null;
+                                    },
                                   ),
+                                  if (registering) ...[
+                                    const SizedBox(height: 12),
+                                    passwordConfirmation(),
+                                  ],
                                   const SizedBox(height: 16),
                                   FilledButton(
                                     onPressed: signingIn ? null : loginWithEmail,
-                                    child: Text(signingIn ? 'Se autentifică...' : 'Autentificare'),
+                                    child: Text(signingIn ? 'Se procesează...' : registering ? 'Creează cont' : 'Autentificare'),
                                   ),
+                                  TextButton(
+                                    onPressed: signingIn ? null : () => setState(() {
+                                      registering = !registering;
+                                      passwordController.clear();
+                                      confirmationController.clear();
+                                    }),
+                                    child: Text(registering ? 'Ai deja cont? Autentifică-te' : 'Nu ai cont? Creează cont'),
+                                  ),
+                                  if (!registering)
+                                    TextButton(
+                                      onPressed: signingIn ? null : requestReset,
+                                      child: const Text('Am uitat parola'),
+                                    ),
                                 ],
                               ),
                             ),
