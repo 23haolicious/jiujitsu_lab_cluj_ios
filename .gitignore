@@ -1,0 +1,29 @@
+# Private configuration
+/config.json
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.p8
+**/key.properties
+**/local.properties
+
+# Generated files
+/build/
+/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE
+.idea/
+*.iml
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Kotlin and Gradle cache
+**/.kotlin/
+**/.gradle/
+*.log

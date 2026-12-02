@@ -1,0 +1,1 @@
+{"version":"0.2.0","configurations":[{"name":"MMA Gym – Android","type":"dart","request":"launch","program":"lib/main.dart","toolArgs":["--dart-define-from-file=config.json"]}]}
