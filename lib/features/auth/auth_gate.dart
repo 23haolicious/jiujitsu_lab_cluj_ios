@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
@@ -126,9 +127,10 @@ class _GateState extends State<Gate> {
                         FilledButton(
                             onPressed: () => login(OAuthProvider.google),
                             child: const Text('Continuă cu Google')),
-                        OutlinedButton(
-                            onPressed: () => login(OAuthProvider.apple),
-                            child: const Text('Continuă cu Apple'))
+                        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+                          OutlinedButton(
+                              onPressed: () => login(OAuthProvider.apple),
+                              child: const Text('Continuă cu Apple'))
                       ]
                     ]))));
   }
