@@ -21,7 +21,7 @@ ThemeData get appTheme {
       onSecondary: Colors.white,
       onSurface: Colors.white,
     ),
-    textTheme: GoogleFonts.barlowTextTheme(base.textTheme).apply(
+    textTheme: GoogleFonts.manropeTextTheme(base.textTheme).apply(
       bodyColor: Colors.white,
       displayColor: Colors.white,
     ),
@@ -30,7 +30,7 @@ ThemeData get appTheme {
       foregroundColor: Colors.white,
       elevation: 0,
       centerTitle: false,
-      titleTextStyle: GoogleFonts.barlow(
+      titleTextStyle: GoogleFonts.manrope(
         fontSize: 22,
         fontWeight: FontWeight.w700,
         color: Colors.white,
@@ -48,7 +48,7 @@ ThemeData get appTheme {
       backgroundColor: surface,
       indicatorColor: primaryRed.withValues(alpha: 0.18),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
-        return GoogleFonts.barlow(
+        return GoogleFonts.manrope(
           fontSize: 12,
           fontWeight: FontWeight.w600,
           color: states.contains(WidgetState.selected) ? primaryRed : mutedText,
@@ -64,7 +64,7 @@ ThemeData get appTheme {
       style: FilledButton.styleFrom(
         backgroundColor: primaryRed,
         foregroundColor: Colors.white,
-        textStyle: GoogleFonts.barlow(
+        textStyle: GoogleFonts.manrope(
           fontSize: 16,
           fontWeight: FontWeight.w700,
         ),
@@ -79,7 +79,7 @@ ThemeData get appTheme {
         side: BorderSide(
           color: primaryRed.withValues(alpha: 0.6),
         ),
-        textStyle: GoogleFonts.barlow(
+        textStyle: GoogleFonts.manrope(
           fontSize: 15,
           fontWeight: FontWeight.w600,
         ),
