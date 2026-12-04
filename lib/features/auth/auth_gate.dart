@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -91,6 +94,37 @@ class _GateState extends State<Gate> {
     }
   }
 
+  Future<void> loginWithApple() async {
+    if (signingIn) return;
+    setState(() => signingIn = true);
+    try {
+      final rawNonce = store.db.auth.generateRawNonce();
+      final hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
+      final credential = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+        nonce: hashedNonce,
+      );
+      final token = credential.identityToken;
+      if (token == null) throw StateError('Apple ID token missing');
+      await store.db.auth.signInWithIdToken(
+        provider: OAuthProvider.apple,
+        idToken: token,
+        nonce: rawNonce,
+      );
+    } on SignInWithAppleAuthorizationException catch (e) {
+      if (e.code != AuthorizationErrorCode.canceled && mounted) {
+        message(context, 'Autentificarea cu Apple nu a reușit.');
+      }
+    } catch (_) {
+      if (mounted) message(context, 'Autentificarea cu Apple nu a reușit.');
+    } finally {
+      if (mounted) setState(() => signingIn = false);
+    }
+  }
+
   Future<void> loginWithEmail() async {
     if (signingIn || !(emailFormKey.currentState?.validate() ?? false)) {
       return;
@@ -169,7 +203,7 @@ class _GateState extends State<Gate> {
                             child: const Text('Continuă cu Google')),
                         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
                           OutlinedButton(
-                              onPressed: signingIn ? null : () => login(OAuthProvider.apple),
+                              onPressed: signingIn ? null : loginWithApple,
                               child: const Text('Continuă cu Apple')),
                         TextButton(
                           onPressed: signingIn ? null : () => setState(() {
