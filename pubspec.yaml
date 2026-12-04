@@ -43,6 +43,7 @@ flutter_native_splash:
     icon_background_color: "#000000"
 
 flutter_launcher_icons:
-  android: true
-  ios: false
-  image_path: lib/assets/images/logo.png
+  android: false
+  ios: true
+  image_path: lib/assets/images/app_logo.png
+  remove_alpha_ios: true
