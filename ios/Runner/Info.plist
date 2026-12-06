@@ -34,6 +34,7 @@
 				<key>CFBundleURLSchemes</key>
 				<array>
 					<string>com.mmagym.app</string>
+					<string>com.googleusercontent.apps.15966711080-rmelbefarcjsh6nlt6hsi7cbeu4gna1u</string>
 				</array>
 			</dict>
 		</array>
