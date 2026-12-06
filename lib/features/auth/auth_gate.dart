@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,11 +87,57 @@ class _GateState extends State<Gate> {
     }
   }
 
+  static Future<void>? _googleInitialization;
+
+  Future<void> loginWithGoogle() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      await login(OAuthProvider.google);
+      return;
+    }
+    if (signingIn) return;
+    setState(() {
+      signingIn = true;
+      error = null;
+    });
+    try {
+      final google = GoogleSignIn.instance;
+      await (_googleInitialization ??= google.initialize(
+        clientId: '15966711080-rmelbefarcjsh6nlt6hsi7cbeu4gna1u.apps.googleusercontent.com',
+        serverClientId: '15966711080-ktvatkj4r6evc54fe5915eisuq5k97av.apps.googleusercontent.com',
+      ));
+      final account = await google.authenticate();
+      const scopes = ['email', 'profile'];
+      final authorization =
+          await account.authorizationClient.authorizationForScopes(scopes) ??
+          await account.authorizationClient.authorizeScopes(scopes);
+      final token = account.authentication.idToken;
+      if (token == null) throw StateError('Google ID token missing');
+      await store.db.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: token,
+        accessToken: authorization.accessToken,
+      );
+    } on GoogleSignInException catch (e) {
+      if (e.code != GoogleSignInExceptionCode.canceled &&
+          mounted && store.db.auth.currentSession == null) {
+        message(context, 'Autentificarea cu Google nu a reușit.');
+      }
+    } catch (_) {
+      if (mounted && store.db.auth.currentSession == null) {
+        message(context, 'Autentificarea cu Google nu a reușit.');
+      }
+    } finally {
+      if (mounted) setState(() => signingIn = false);
+    }
+  }
+
   Future<void> login(OAuthProvider provider) async {
     try {
       await store.db.auth.signInWithOAuth(provider, redirectTo: redirect);
     } catch (_) {
-      if (mounted) message(context, 'Autentificarea nu a reușit.');
+      if (mounted && store.db.auth.currentSession == null) {
+        message(context, 'Autentificarea nu a reușit.');
+      }
     }
   }
 
@@ -199,7 +246,7 @@ class _GateState extends State<Gate> {
                       ] else ...[
                         if (error != null) Text(error!),
                         FilledButton(
-                            onPressed: signingIn ? null : () => login(OAuthProvider.google),
+                            onPressed: signingIn ? null : loginWithGoogle,
                             child: const Text('Continuă cu Google')),
                         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
                           OutlinedButton(
