@@ -124,7 +124,7 @@ class _GateState extends State<Gate> {
         message(context, 'Autentificarea cu Google nu a reușit.');
       }
     } on AuthException catch (e) {
-      debugPrint('Google Supabase Auth error: ${e.statusCode} ${e.code}');
+      debugPrint('Google Supabase Auth error: ${e.statusCode} ${e.code} ${e.message}');
       if (mounted && store.db.auth.currentSession == null) {
         message(context, 'Autentificarea cu Google nu a reușit.');
       }
