@@ -118,11 +118,18 @@ class _GateState extends State<Gate> {
         accessToken: authorization.accessToken,
       );
     } on GoogleSignInException catch (e) {
+      debugPrint('Google Sign-In SDK error: ${e.code}');
       if (e.code != GoogleSignInExceptionCode.canceled &&
           mounted && store.db.auth.currentSession == null) {
         message(context, 'Autentificarea cu Google nu a reușit.');
       }
-    } catch (_) {
+    } on AuthException catch (e) {
+      debugPrint('Google Supabase Auth error: ${e.statusCode} ${e.code}');
+      if (mounted && store.db.auth.currentSession == null) {
+        message(context, 'Autentificarea cu Google nu a reușit.');
+      }
+    } catch (e) {
+      debugPrint('Google Sign-In unexpected error: ${e.runtimeType}');
       if (mounted && store.db.auth.currentSession == null) {
         message(context, 'Autentificarea cu Google nu a reușit.');
       }
